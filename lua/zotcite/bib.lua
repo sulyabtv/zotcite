@@ -142,6 +142,23 @@ local find_markdown_bib = function(dir)
     return bib
 end
 
+local find_org_bib = function(dir)
+    local bibs = require("zotcite.get").org_keyword("bibliography", 0)
+    if not bibs then
+        zwarn("Could not find the `#+bibliography:` keyword.")
+        return nil
+    end
+
+    local bib = bibs[1]
+    for _, v in pairs(bibs) do
+        if v:find("zotcite.bib") then
+            bib = v
+            break
+        end
+    end
+    return resolve_path(dir, bib)
+end
+
 local find_bib_fn = function()
     local brt = require("zotcite.config").get_config().bib_relative_to
     local dir = brt == "working_dir" and vim.uv.cwd()
@@ -150,6 +167,8 @@ local find_bib_fn = function()
         return find_typst_bib(dir)
     elseif vim.bo.filetype == "tex" or vim.bo.filetype == "rnoweb" then
         return find_tex_bib(dir)
+    elseif vim.bo.filetype == "org" then
+        return find_org_bib(dir)
     end
     return find_markdown_bib(dir)
 end

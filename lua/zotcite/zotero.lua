@@ -872,6 +872,8 @@ local get_ft_lang = function()
         return "latex"
     elseif vim.bo.filetype == "typst" then
         return "typst"
+    elseif vim.bo.filetype == "org" then
+        return "org"
     end
     return "markdown"
 end
@@ -882,7 +884,7 @@ end
 local function get_ypsep(lang)
     local ypsep = config.year_page_sep
     if not ypsep then
-        if lang == "markdown" then
+        if lang == "markdown" or lang == "org" then
             ypsep = ", p. "
         elseif lang == "typst" then
             ypsep = "p. "
@@ -996,6 +998,11 @@ function M.get_annotations(key, offset)
                     v.p
                 )
                 table.insert(lines, txt)
+            elseif lang == "org" then
+                table.insert(lines, "#+begin_quote")
+                txt = string.format("%s [@%s%s%s]", txt, ckey, s, v.p)
+                table.insert(lines, txt)
+                table.insert(lines, "#+end_quote")
             else
                 txt = string.format("> %s [@%s%s%s]", txt, ckey, s, v.p)
                 table.insert(lines, txt)
@@ -1158,6 +1165,51 @@ local notes_to_typ = function(notes)
     return notes .. "\n"
 end
 
+local notes_to_org = function(notes)
+    -- Year-page separator
+    local ypsep = get_ypsep("org")
+
+    notes = notes:gsub("<h1>(.-)</h1>", "* %1\n")
+    notes = notes:gsub("<h2>(.-)</h2>", "** %1\n")
+    notes = notes:gsub("<h3>(.-)</h3>", "*** %1\n")
+    notes = notes:gsub("<h4>(.-)</h4>", "**** %1\n")
+    notes = notes:gsub("<h5>(.-)</h5>", "***** %1\n")
+    notes = notes:gsub("<strong>(.-)</strong>", "*%1*")
+    notes = notes:gsub("<b>(.-)</b>", "*%1*")
+    notes = notes:gsub("<em>(.-)</em>", "/%1/")
+    notes = notes:gsub("<i>(.-)</i>", "/%1/")
+    notes =
+        notes:gsub('<span style="text%-decoration: line%-through">(.-)</span>', "+%1+")
+    notes = notes:gsub(' rel="noopener noreferrer nofollow"', "")
+    notes = notes:gsub('<a href="(.-)">(.-)</a>', "[[%1][%2]]")
+    notes = notes:gsub('%(<span class="citation%-item">.-</span>%)', "")
+    notes = notes:gsub(
+        '<span class="citation" data%-citation=".-items%%2F(.-)%%.-locator%%22%%3A%%22(.-)%%22.-">.-</span>',
+        "[@%1" .. ypsep .. "%2]"
+    )
+    notes =
+        notes:gsub('<span class="citation" data%-citation=".-items%%2F(.-)%%.-">', "@%1")
+    notes = notes:gsub("<li>%s*(.-)%s*</li>", "\n- %1")
+    notes = notes:gsub("<ul>(.-)</ul>", "\n%1\n")
+    notes = notes:gsub("<ol>(.-)</ol>", "\n%1\n")
+    notes = notes:gsub(
+        "<blockquote>%s*(.-)%s*</blockquote>",
+        "\n#+begin_quote\n%1\n#+end_quote\n"
+    )
+    notes = notes:gsub('<pre class="math">(.-)</pre>', "\n%1\n")
+    notes = notes:gsub("<pre>(.-)</pre>", "\n#+begin_example\n%1\n#+end_example\n")
+    notes = notes:gsub("<br/>", "\n\n")
+    notes = notes:gsub("<br>", "\n\n")
+    notes = notes:gsub("<p>(.-)</p>", "%1\n\n")
+    notes = notes:gsub(' class="highlight" data%-annotation=".-"(.-)', "")
+    notes = notes:gsub("<div .->", "")
+    notes = notes:gsub("</div>", "")
+    notes = notes:gsub("<span>", "")
+    notes = notes:gsub("</span>", "")
+    notes = notes:gsub("\n\n\n", "\n\n")
+    return notes .. "\n"
+end
+
 -- Return user notes from a reference.
 ---@param key string The Zotero key
 ---@return string | nil
@@ -1185,6 +1237,8 @@ function M.get_notes(key)
         notes = notes_to_typ(notes)
     elseif lang == "latex" then
         notes = notes_to_tex(notes)
+    elseif lang == "org" then
+        notes = notes_to_org(notes)
     else
         notes = notes_to_md(notes)
     end
